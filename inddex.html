@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>O‘quvchi Ruletkasi</title>
+
+<style>
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: radial-gradient(circle, #1e40af, #020617);
+  color: white;
+  text-align: center;
+}
+
+h1 { margin: 15px 0; }
+
+input {
+  padding: 10px;
+  width: 80%;
+  max-width: 280px;
+  border-radius: 6px;
+  border: none;
+  font-size: 16px;
+}
+
+input.error {
+  border: 2px solid red;
+  animation: shake 0.3s;
+}
+
+@keyframes shake {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  50% { transform: translateX(5px); }
+  75% { transform: translateX(-5px); }
+  100% { transform: translateX(0); }
+}
+
+button {
+  margin: 6px;
+  padding: 10px 16px;
+  font-size: 16px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  background: #22c55e;
+}
+
+button:disabled {
+  background: #64748b;
+  cursor: not-allowed;
+}
+
+#wheelWrapper {
+  position: relative;
+  width: 300px;
+  margin: 20px auto;
+}
+
+/* 🎯 Uzun ko‘rsatkich */
+#pointer {
+  position: absolute;
+  top: -30px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 6px;
+  height: 60px;
+  background: red;
+  border-radius: 3px;
+  z-index: 10;
+}
+
+#pointer::after {
+  content: "";
+  position: absolute;
+  bottom: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-top: 12px solid red;
+}
+
+canvas {
+  background: white;
+  border-radius: 50%;
+  display: block;
+}
+
+#emptyMessage {
+  margin-top: 20px;
+  opacity: 0.8;
+}
+
+#history {
+  font-size: 14px;
+  opacity: 0.9;
+  margin-top: 10px;
+}
+</style>
+</head>
+<body>
+
+<h1>🎡 O‘quvchi ruletkasi</h1>
+
+<input id="studentInput" placeholder="O‘quvchi ismi">
+<br>
+<button onclick="addStudent()">➕ Qo‘shish</button>
+<button onclick="spin()" id="spinBtn">🎲 Aylantirish</button>
+<button onclick="clearStudents()">🗑 Tozalash</button>
+<button onclick="toggleSound()">🔊 Ovoz</button>
+
+<div id="emptyMessage">Ism qo‘shing</div>
+
+<div id="wheelWrapper" style="display:none;">
+  <div id="pointer"></div>
+  <canvas id="wheel" width="300" height="300"></canvas>
+</div>
+
+<div id="history">🏆 Tanlanganlar:</div>
+
+<audio id="spinMusic" loop>
+  <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3">
+</audio>
+<audio id="ding">
+  <source src="https://www.soundjay.com/misc/sounds/bell-ringing-05.mp3">
+</audio>
+
+<script>
+const canvas = document.getElementById('wheel');
+const ctx = canvas.getContext('2d');
+const input = document.getElementById('studentInput');
+const spinBtn = document.getElementById('spinBtn');
+const wrapper = document.getElementById('wheelWrapper');
+const emptyMsg = document.getElementById('emptyMessage');
+
+let students = JSON.parse(localStorage.getItem('students')) || [];
+let history = JSON.parse(localStorage.getItem('history')) || [];
+let angle = 0;
+let speed = 0;
+let spinning = false;
+let soundOn = true;
+
+const music = document.getElementById('spinMusic');
+const ding = document.getElementById('ding');
+
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter') addStudent();
+});
+
+function save() {
+  localStorage.setItem('students', JSON.stringify(students));
+  localStorage.setItem('history', JSON.stringify(history));
+}
+
+function showError(msg) {
+  input.classList.add('error');
+  alert(msg);
+  setTimeout(() => input.classList.remove('error'), 300);
+}
+
+function addStudent() {
+  const name = input.value.trim();
+  if (!name) return showError("Ism kiritilmadi!");
+  if (students.includes(name)) return showError("Bu ism allaqachon bor!");
+  students.push(name);
+  input.value = '';
+  save();
+  updateUI();
+}
+
+function drawWheel() {
+  ctx.clearRect(0, 0, 300, 300);
+  const slice = 2 * Math.PI / students.length;
+
+  ctx.save();
+  ctx.translate(150,150);
+  ctx.rotate(angle);
+
+  students.forEach((name, i) => {
+    ctx.beginPath();
+    ctx.fillStyle = `hsl(${i * 360 / students.length}, 70%, 60%)`;
+    ctx.moveTo(0,0);
+    ctx.arc(0,0,150, i*slice, (i+1)*slice);
+    ctx.fill();
+
+    ctx.save();
+    ctx.rotate(i*slice + slice/2);
+    ctx.fillStyle = "#000";
+    ctx.font = "14px Arial";
+    ctx.fillText(name, 60, 5);
+    ctx.restore();
+  });
+
+  ctx.restore();
+}
+
+function spin() {
+  if (spinning || students.length < 2) return;
+  spinning = true;
+  speed = Math.random() * 0.4 + 0.3;
+
+  if (soundOn) {
+    music.currentTime = 0;
+    music.play();
+  }
+
+  requestAnimationFrame(animate);
+}
+
+function animate() {
+  angle += speed;
+  speed *= 0.985;
+  drawWheel();
+
+  if (speed < 0.002) {
+    spinning = false;
+    music.pause();
+    ding.play();
+
+    const slice = 2 * Math.PI / students.length;
+    const index = Math.floor(
+      ((2*Math.PI - angle % (2*Math.PI)) % (2*Math.PI)) / slice
+    );
+
+    const winner = students[index];
+
+    /* 🔥 ASOSIY O‘ZGARISH */
+    history.unshift(winner);
+    students.splice(index, 1); // ❌ qayta tushmaydi
+    history = history.slice(0, 10);
+
+    save();
+    updateUI();
+
+    document.getElementById('history').textContent =
+      "🏆 Tanlanganlar: " + history.join(', ');
+    return;
+  }
+  requestAnimationFrame(animate);
+}
+
+function updateUI() {
+  if (students.length === 0) {
+    wrapper.style.display = 'none';
+    emptyMsg.style.display = 'block';
+    spinBtn.disabled = true;
+    return;
+  }
+
+  emptyMsg.style.display = 'none';
+  wrapper.style.display = 'block';
+  spinBtn.disabled = students.length < 2;
+  drawWheel();
+}
+
+function clearStudents() {
+  if (!confirm("Hamma o‘quvchilar o‘chirilsinmi?")) return;
+  students = [];
+  history = [];
+  angle = 0;
+  save();
+  updateUI();
+  document.getElementById('history').textContent = "🏆 Tanlanganlar:";
+}
+
+function toggleSound() {
+  soundOn = !soundOn;
+  if (!soundOn) music.pause();
+}
+
+updateUI();
+</script>
+
+</body>
+</html>
